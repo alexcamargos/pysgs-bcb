@@ -1,0 +1,9 @@
+[project]
+name = "pysgs-bcb"
+version = "0.1.0"
+description = "**pySGS-bcb** é uma biblioteca Python que simplifica o acesso aos dados das séries temporais do [Banco Central do Brasil](https://www.bcb.gov.br), através da API do SGS (Sistema Gerenciador de Séries Temporais)."
+authors = [{ name = "Alexsander Lopes Camargos", email = "alexcamargos@gmail.com" }]
+license = "MIT"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
