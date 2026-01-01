@@ -17,6 +17,7 @@
 
 """SGSCode class and factory function."""
 
+from functools import singledispatch
 from typing import Dict, Generator, List, Optional, Tuple, Union
 
 
@@ -37,7 +38,7 @@ class SGSCode:
         name (Optional[str]): The name associated with the SGS code.
 
     Methods:
-        __init__: GSCode constructor.
+        __init__: SGSCode constructor.
         __repr__: Returns the official string representation of the object.
         __str__:  Returns the user-friendly string representation of the object.
         code: Returns the SGS code.
@@ -82,9 +83,13 @@ class SGSCode:
         return self._name
 
 
+@singledispatch
 def sgs_code_factory(data: SGSCodeInput) -> Generator[SGSCode, None, None]:
     """
     A factory generator that processes various input formats and yields SGSCode instances.
+
+    This function is a single-dispatch generic function. It delegates the actual
+    processing to registered handlers based on the type of the input `data`.
 
     Arguments:
         data: The input data, which can be a single code (int, str),
@@ -98,18 +103,42 @@ def sgs_code_factory(data: SGSCodeInput) -> Generator[SGSCode, None, None]:
         TypeError: If the input data type is not supported.
     """
 
-    if isinstance(data, (int, str)):
-        yield SGSCode(code=data)
-    elif isinstance(data, SGSCode):
-        yield data
-    elif isinstance(data, tuple):
-        yield SGSCode(code=data[0], name=data[1])
-    elif isinstance(data, dict):
-        for key, value in data.items():
-            yield SGSCode(code=key, name=value)
-    elif isinstance(data, list):
-        for item in data:
-            yield from sgs_code_factory(item)
-    else:
-        raise TypeError(
-            f'Unsupported type for SGSCode factory: {type(data).__name__}')
+    raise TypeError(f'Unsupported type for SGSCode factory: {type(data).__name__}')
+
+
+@sgs_code_factory.register(int)
+@sgs_code_factory.register(str)
+def _(data: Union[int, str]) -> Generator[SGSCode, None, None]:
+    """Process scalar inputs (int or str)."""
+
+    yield SGSCode(code=data)
+
+
+@sgs_code_factory.register(SGSCode)
+def _(data: SGSCode) -> Generator[SGSCode, None, None]:
+    """Process SGSCode instance inputs."""
+
+    yield data
+
+
+@sgs_code_factory.register(tuple)
+def _(data: Tuple[Union[int, str], Optional[str]]) -> Generator[SGSCode, None, None]:
+    """Process tuple inputs (code, name)."""
+
+    yield SGSCode(code=data[0], name=data[1])
+
+
+@sgs_code_factory.register(dict)
+def _(data: Dict[Union[int, str], Optional[str]]) -> Generator[SGSCode, None, None]:
+    """Process dictionary inputs {code: name}."""
+
+    for key, value in data.items():
+        yield SGSCode(code=key, name=value)
+
+
+@sgs_code_factory.register(list)
+def _(data: List[SGSCodeInput]) -> Generator[SGSCode, None, None]:
+    """Process list inputs recursively."""
+
+    for item in data:
+        yield from sgs_code_factory(item)
