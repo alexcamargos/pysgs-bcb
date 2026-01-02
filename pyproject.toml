@@ -1,18 +1,70 @@
 [project]
 name = "pysgs-bcb"
-version = "0.1.0"
-description = "**pySGS-bcb** é uma biblioteca Python que simplifica o acesso aos dados das séries temporais do [Banco Central do Brasil](https://www.bcb.gov.br), através da API do SGS (Sistema Gerenciador de Séries Temporais)."
+version = "0.0.1"
+description = "Python library that simplifies access to time series data from the Central Bank of Brazil via the SGS API."
 authors = [{ name = "Alexsander Lopes Camargos", email = "alexcamargos@gmail.com" }]
-license = "MIT"
 readme = "README.md"
-requires-python = ">=3.13"
-dependencies = []
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Financial",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+keywords = [
+    "central bank of brazil",
+    "sgs api",
+    "time series",
+    "financial data",
+    "economic indicators",
+    "brazil",
+    "economics",
+    "finance",
+    "data retrieval",
+    "api wrapper",
+    "open data",
+]
+dependencies = [
+    "grab-harvester>=0.0.2",
+    "polars>=1.36.1",
+]
+
+[project.urls]
+Repository = "https://github.com/alexcamargos/pysgs-bcb"
+Issues = "https://github.com/alexcamargos/pysgs-bcb/issues"
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
 
 [dependency-groups]
 dev = [
     "pytest>=9.0.0",
-    "pytest-mock>=3.15.1",
+    "pytest-mock>=3.15.1"
 ]
+
+[tool.setuptools.packages]
+find = { where = ["src"], include = ["sgs*"] }
 
 [tool.pytest.ini_options]
 pythonpath = "src"
+
+[tool.isort]
+profile = "black"
+line_length = 120
+
+[tool.pylint.format]
+max-line-length = 120
+
+[tool.black]
+line-length = 120
+skip-string-normalization = true
