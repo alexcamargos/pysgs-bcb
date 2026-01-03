@@ -14,131 +14,133 @@
 #
 #  License: MIT
 # ------------------------------------------------------------------------------
+# pylint: disable=too-many-arguments, too-many-positional-arguments
 
 """SGSCode class and factory function."""
 
 from functools import singledispatch
-from typing import Dict, Generator, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
-
-# Type alias for accepted input formats for SGS codes.
-SGSCodeInput = Union[int,
-                     str,
-                     'SGSCode',
-                     Tuple[Union[int, str], Optional[str]],
-                     Dict[Union[int, str], Optional[str]],
-                     List['SGSCodeInput']]
-
-
-class SGSCode:
-    """SGSCode class.
-
-    Attributes:
-        code (str): The SGS code.
-        name (Optional[str]): The name associated with the SGS code.
-
-    Methods:
-        __init__: SGSCode constructor.
-        __repr__: Returns the official string representation of the object.
-        __str__:  Returns the user-friendly string representation of the object.
-        code: Returns the SGS code.
-        name: Returns the name associated with the SGS code.
-    """
-
-    def __init__(self, code: Union[int, str], name: Optional[str] = None) -> None:
-        """
-        SGSCode constructor.
-
-        Arguments:
-            code: The SGS code (str or int).
-            name: The name associated with the SGS code (optional).
-        """
-
-        if not isinstance(code, (str, int)):
-            raise TypeError(f'code must be of type str or int, not {type(code).__name__}')
-
-        code_str = str(code).strip()
-        if not code_str:
-            raise ValueError('code cannot be empty or contain only whitespace')
-
-        self._code = code_str
-        self._name = name
-
-    def __repr__(self) -> str:
-        """Returns the official string representation of the object."""
-        return f'SGSCode(code="{self.code}", name="{self.name}")'
-
-    def __str__(self) -> str:
-        """Returns the user-friendly string representation of the object."""
-        return f'{self.code} - {self.name}' if self.name else self.code
-
-    @property
-    def code(self) -> str:
-        """Returns the SGS code."""
-        return self._code
-
-    @property
-    def name(self) -> Optional[str]:
-        """Returns the name associated with the SGS code."""
-        return self._name
+from .io import FORMAT_CONVERTERS, merge_time_series
+from .models import SGSCode, SGSCodeInput
+from .network import retrieve_time_series_data
+from .utils import DEFAULT_LAST, DEFAULT_OUTPUT_FORMAT, DateInput
 
 
 @singledispatch
-def sgs_code_factory(data: SGSCodeInput) -> Generator[SGSCode, None, None]:
-    """
-    A factory generator that processes various input formats and yields SGSCode instances.
-
-    This function is a single-dispatch generic function. It delegates the actual
-    processing to registered handlers based on the type of the input `data`.
+def fetch_series(
+    code: SGSCodeInput,
+    start_date: Optional[DateInput] = None,
+    end_date: Optional[DateInput] = None,
+    last: int = DEFAULT_LAST,
+    as_multivariate: bool = False,
+    frequency: Optional[str] = None,
+    output_format: str = DEFAULT_OUTPUT_FORMAT,
+) -> Any:
+    """Fetches time series data from the SGS API.
 
     Arguments:
-        data: The input data, which can be a single code (int, str),
-              an SGSCode instance, a tuple (code, name), a list of inputs,
-              or a dictionary {code: name}.
+        code(SGSCodeInput): The SGS code.
+        start_date(Optional[DateInput]): The start date for the data retrieval (optional).
+        end_date(Optional[DateInput]): The end date for the data retrieval (optional).
+        last(int): The number of most recent observations to retrieve (optional).
+        multiple(bool): when more than one series is requested, define if series
+                        is multivariate or univariate (default is False).
+        frequency(Optional[str]): The frequency of the data (optional).
+        output_format(str): The desired output format ('json' or 'dataframe').
 
     Returns:
-        A generator that yields SGSCode instances.
-
-    Raises:
-        TypeError: If the input data type is not supported.
+        Any: The time series data in the specified format.
     """
 
-    raise TypeError(f'Unsupported type for SGSCode factory: {type(data).__name__}')
+    raise TypeError(f'Unsupported type for code: {type(code).__name__}')
 
 
-@sgs_code_factory.register(int)
-@sgs_code_factory.register(str)
-def _(data: Union[int, str]) -> Generator[SGSCode, None, None]:
-    """Process scalar inputs (int or str)."""
+@fetch_series.register(int)
+@fetch_series.register(str)
+@fetch_series.register(SGSCode)
+def _(
+    code: Union[int, str, SGSCode],
+    start_date: Optional[DateInput] = None,
+    end_date: Optional[DateInput] = None,
+    last: int = DEFAULT_LAST,
+    as_multivariate: bool = False,
+    frequency: Optional[str] = None,
+    output_format: str = DEFAULT_OUTPUT_FORMAT,
+) -> Any:
+    """Fetches time series data for scalar codes."""
 
-    yield SGSCode(code=data)
+    file_path = retrieve_time_series_data(code, start_date, end_date, last)
 
+    try:
+        converter = FORMAT_CONVERTERS[output_format]
 
-@sgs_code_factory.register(SGSCode)
-def _(data: SGSCode) -> Generator[SGSCode, None, None]:
-    """Process SGSCode instance inputs."""
+        return converter(file_path)
 
-    yield data
-
-
-@sgs_code_factory.register(tuple)
-def _(data: Tuple[Union[int, str], Optional[str]]) -> Generator[SGSCode, None, None]:
-    """Process tuple inputs (code, name)."""
-
-    yield SGSCode(code=data[0], name=data[1])
-
-
-@sgs_code_factory.register(dict)
-def _(data: Dict[Union[int, str], Optional[str]]) -> Generator[SGSCode, None, None]:
-    """Process dictionary inputs {code: name}."""
-
-    for key, value in data.items():
-        yield SGSCode(code=key, name=value)
+    except KeyError as error:
+        raise ValueError(f'Unsupported output format: {output_format}') from error
 
 
-@sgs_code_factory.register(list)
-def _(data: List[SGSCodeInput]) -> Generator[SGSCode, None, None]:
-    """Process list inputs recursively."""
+@fetch_series.register(tuple)
+def _(
+    code: Tuple[Union[int, str], Optional[str]],
+    start_date: Optional[DateInput] = None,
+    end_date: Optional[DateInput] = None,
+    last: int = DEFAULT_LAST,
+    as_multivariate: bool = False,
+    frequency: Optional[str] = None,
+    output_format: str = DEFAULT_OUTPUT_FORMAT,
+) -> Any:
+    """Fetches time series data for a tuple (code, name)."""
 
-    for item in data:
-        yield from sgs_code_factory(item)
+    return fetch_series(code[0], start_date, end_date, last, as_multivariate, frequency, output_format)
+
+
+@fetch_series.register(list)
+def _(
+    code: List[SGSCodeInput],
+    start_date: Optional[DateInput] = None,
+    end_date: Optional[DateInput] = None,
+    last: int = DEFAULT_LAST,
+    as_multivariate: bool = False,
+    frequency: Optional[str] = None,
+    output_format: str = DEFAULT_OUTPUT_FORMAT,
+) -> Union[List[Any], Any]:
+    """Fetches time series data for a list of codes."""
+
+    results = [fetch_series(item, start_date, end_date, last, False, frequency, output_format) for item in code]
+
+    if as_multivariate and output_format == 'dataframe':
+        names = []
+        for item in code:
+            if isinstance(item, SGSCode):
+                names.append(item.name if item.name else str(item.code))
+            else:
+                names.append(str(item))
+
+        return merge_time_series(results, names)
+
+    return results
+
+
+@fetch_series.register(dict)
+def _(
+    code: Dict[Union[int, str], Optional[str]],
+    start_date: Optional[DateInput] = None,
+    end_date: Optional[DateInput] = None,
+    last: int = DEFAULT_LAST,
+    as_multivariate: bool = False,
+    frequency: Optional[str] = None,
+    output_format: str = DEFAULT_OUTPUT_FORMAT,
+) -> Union[List[Any], Any]:
+    """Fetches time series data for a dictionary of {code: name}."""
+
+    keys = list(code.keys())
+    results = [fetch_series(key, start_date, end_date, last, False, frequency, output_format) for key in keys]
+
+    if as_multivariate and output_format == 'dataframe':
+        names = [code[key] or str(key) for key in keys]
+
+        return merge_time_series(results, names)
+
+    return results
