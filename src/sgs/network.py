@@ -20,7 +20,8 @@
 import tempfile
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, Optional, Union
+from typing import Dict, Optional, TypedDict, Union
+from urllib.parse import urlencode
 
 from grabharvester import DownloadManager, DownloadService, DownloadTask
 
@@ -28,9 +29,16 @@ from .models import SGSCode
 from .utils import DEFAULT_LAST, DateInput, format_date_parameter
 
 
+class SGSRequestData(TypedDict):
+    """TypedDict for SGS API request data."""
+
+    url: str
+    payload: Dict[str, Union[str, int]]
+
+
 def _get_payload_and_url(
     code: Union[int, str], start_date: Optional[DateInput], end_date: Optional[DateInput], last: int
-) -> Dict[str, Union[Dict[str, Union[str, int]], str]]:
+) -> SGSRequestData:
     """Helper function to construct payload and URL for SGS API requests."""
 
     payload: Dict[str, Union[str, int]] = {'format': 'json'}
@@ -92,12 +100,17 @@ def retrieve_time_series_data(
     code_val = code.code if isinstance(code, SGSCode) else code
     # Generate payload and URL for the request.
     payload_and_url = _get_payload_and_url(code_val, start_date, end_date, last)
+
+    # Construct full URL with query parameters.
+    payload = payload_and_url['payload']
+    url = f'{payload_and_url["url"]}?{urlencode(payload)}' if payload else payload_and_url['url']
+
     # Prepare download task and manager.
     temp_path = get_temp_file_path(str(code_val))
     manager = get_manager(max_threads=3)
 
     # Create download task for the series data.
-    task = DownloadTask(url=str(payload_and_url['url']), destination_path=temp_path)
+    task = DownloadTask(url=url, destination_path=temp_path)
 
     # Run the download task.
     results = manager.run([task])
