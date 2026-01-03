@@ -60,8 +60,12 @@ dev = [
 [tool.setuptools.packages]
 find = { where = ["src"], include = ["sgs*"] }
 
+[tool.pylint.main]
+init-hook = "import sys; sys.path.append('src')"
+
 [tool.pytest.ini_options]
 pythonpath = "src"
+addopts = "--cov=sgs --cov-report=term-missing"
 
 [tool.isort]
 profile = "black"
