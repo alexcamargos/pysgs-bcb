@@ -2,7 +2,7 @@
 # encoding: utf-8
 
 # ------------------------------------------------------------------------------
-#  Name: io.py
+#  Name: test_models.py
 #  Version: 0.0.1
 #
 #  Summary: pySGS-Bcb
@@ -19,6 +19,7 @@
 
 import pytest
 
+from sgs.catalog import SGS
 from sgs.models import SGSCode, sgs_code_factory
 
 
@@ -242,3 +243,24 @@ class TestSGSCodeFactory:
         assert len(result) == 1
         assert result[0].code == '123'
         assert result[0].name == 'Name'
+
+    def test_factory_handles_enum(self):
+        """Should correctly yield SGSCode instance from Enum / IntEnum input."""
+
+        result = list(sgs_code_factory(SGS.SELIC_META))
+
+        assert len(result) == 1
+        assert result[0].code == '432'
+        assert result[0].name == 'SELIC_META'
+
+    def test_factory_handles_dict_with_enum_keys(self):
+        """Should correctly yield SGSCode instances from dict with Enum keys."""
+
+        input_dict = {SGS.SELIC_META: 'Custom Selic', SGS.IPCA_MENSAL: None}
+        result = list(sgs_code_factory(input_dict))
+
+        assert len(result) == 2
+        assert result[0].code == '432'
+        assert result[0].name == 'Custom Selic'
+        assert result[1].code == '433'
+        assert result[1].name == 'IPCA_MENSAL'
