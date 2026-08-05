@@ -2,7 +2,7 @@
 # encoding: utf-8
 
 # ------------------------------------------------------------------------------
-#  Name: io.py
+#  Name: test_io.py
 #  Version: 0.0.1
 #
 #  Summary: pySGS-Bcb
@@ -14,18 +14,26 @@
 #
 #  License: MIT
 # ------------------------------------------------------------------------------
+# pylint: disable=too-many-public-methods
 
 """Unit tests for the IO module."""
 
+import datetime
 import json
 
 import polars as pl
 import pytest
 
-from sgs.io import load_as_csv_string, load_as_dataframe, load_json_data, merge_time_series
+from sgs.exceptions import SGSSeriesNotFoundError
+from sgs.io import (
+    apply_frequency,
+    load_as_csv_string,
+    load_as_dataframe,
+    load_json_data,
+    merge_time_series,
+)
 
 
-# pylint: disable=too-many-public-methods
 class TestIO:
     """Tests for the sgs.io module."""
 
@@ -33,7 +41,7 @@ class TestIO:
     def simple_df(self):
         """Fixture providing a simple DataFrame for merge tests."""
 
-        return pl.DataFrame({'data': ['2025-01-01'], 'valor': [1.0]})
+        return pl.DataFrame({'data': [datetime.date(2025, 1, 1)], 'valor': [1.0]})
 
     @pytest.fixture
     def valid_json_file(self, tmp_path):
@@ -41,6 +49,24 @@ class TestIO:
 
         file = tmp_path / 'test.json'
         file.write_text('[{"data": "01/01/2025", "valor": 10.0}]', encoding='utf-8')
+
+        return file
+
+    @pytest.fixture
+    def valid_json_file_with_comma(self, tmp_path):
+        """Fixture providing a valid JSON file with string comma decimals."""
+
+        file = tmp_path / 'test_comma.json'
+        file.write_text('[{"data": "01/01/2025", "valor": "10,50"}]', encoding='utf-8')
+
+        return file
+
+    @pytest.fixture
+    def empty_records_file(self, tmp_path):
+        """Fixture providing an empty JSON list."""
+
+        file = tmp_path / 'empty_records.json'
+        file.write_text('[]', encoding='utf-8')
 
         return file
 
@@ -92,7 +118,7 @@ class TestIO:
     def test_merge_time_series_single_dataframe(self):
         """Tests merging when there is only one DataFrame in the list."""
 
-        df = pl.DataFrame({'data': ['2025-01-01', '2025-01-02'], 'valor': [1.0, 2.0]})
+        df = pl.DataFrame({'data': [datetime.date(2025, 1, 1), datetime.date(2025, 1, 2)], 'valor': [1.0, 2.0]})
 
         merged = merge_time_series([df], ['S1'])
 
@@ -103,8 +129,8 @@ class TestIO:
     def test_merge_time_series(self):
         """Tests the time series merge function."""
 
-        df1 = pl.DataFrame({'data': ['2025-01-01', '2025-01-02'], 'valor': [1.0, 2.0]})
-        df2 = pl.DataFrame({'data': ['2025-01-01', '2025-01-03'], 'valor': [10.0, 30.0]})
+        df1 = pl.DataFrame({'data': [datetime.date(2025, 1, 1), datetime.date(2025, 1, 2)], 'valor': [1.0, 2.0]})
+        df2 = pl.DataFrame({'data': [datetime.date(2025, 1, 1), datetime.date(2025, 1, 3)], 'valor': [10.0, 30.0]})
 
         merged = merge_time_series([df1, df2], ['S1', 'S2'])
 
@@ -112,8 +138,8 @@ class TestIO:
         assert merged.height == 3
 
         # Checks alignment (outer join) of dates.
-        assert merged.filter(pl.col('data') == '2025-01-02')['S1'][0] == 2.0
-        assert merged.filter(pl.col('data') == '2025-01-02')['S2'][0] is None
+        assert merged.filter(pl.col('data') == datetime.date(2025, 1, 2))['S1'][0] == 2.0
+        assert merged.filter(pl.col('data') == datetime.date(2025, 1, 2))['S2'][0] is None
 
     def test_merge_time_series_ignores_non_dataframes(self, simple_df):
         """Ensures that non-DataFrame inputs are ignored."""
@@ -122,43 +148,37 @@ class TestIO:
 
         merged = merge_time_series([simple_df, invalid_input], ['S1', 'S2'])
 
-        # Only the valid dataframe should be processed, resulting in only S1.
         assert merged.columns == ['data', 'S1']
         assert merged.height == 1
 
     def test_merge_time_series_missing_valor_column(self, simple_df):
         """Ensures that DataFrames without the 'valor' column are not incorrectly renamed."""
 
-        df2 = pl.DataFrame({'data': ['2025-01-01'], 'other': [2.0]})
+        df2 = pl.DataFrame({'data': [datetime.date(2025, 1, 1)], 'other': [2.0]})
 
         merged = merge_time_series([simple_df, df2], ['S1', 'S2'])
 
-        # 'valor' from df1 becomes 'S1'.
         assert 'S1' in merged.columns
-        # 'other' from df2 remains 'other', as there was no 'valor' to rename to 'S2'.
         assert 'other' in merged.columns
         assert 'S2' not in merged.columns
 
     def test_merge_time_series_mismatched_lengths(self, simple_df):
         """Tests behavior when result and name lists have different lengths."""
 
-        # Case 1: More names than DataFrames (extra names ignored)
+        # Case 1: More names than DataFrames
         merged_1 = merge_time_series([simple_df], ['S1', 'S2'])
-
         assert merged_1.columns == ['data', 'S1']
 
-        # Case 2: More DataFrames than names (extra DataFrames ignored)
-        df2 = pl.DataFrame({'data': ['2025-01-01'], 'valor': [2.0]})
+        # Case 2: More DataFrames than names
+        df2 = pl.DataFrame({'data': [datetime.date(2025, 1, 1)], 'valor': [2.0]})
         merged_2 = merge_time_series([simple_df, df2], ['S1'])
-
         assert merged_2.columns == ['data', 'S1']
 
     def test_merge_time_series_missing_data_column_error(self, simple_df):
         """Tests if the correct error is raised when the 'data' column is missing during merge."""
 
-        df2 = pl.DataFrame({'valor': [2.0]})  # Missing 'data' column
+        df2 = pl.DataFrame({'valor': [2.0]})
 
-        # The join requires the "data" column in both DataFrames.
         with pytest.raises(pl.exceptions.ColumnNotFoundError):
             merge_time_series([simple_df, df2], ['S1', 'S2'])
 
@@ -168,12 +188,29 @@ class TestIO:
         assert load_json_data(valid_json_file) == [{'data': '01/01/2025', 'valor': 10.0}]
 
     def test_load_as_dataframe(self, valid_json_file):
-        """Tests loading data as a Polars DataFrame."""
+        """Tests loading data as a Polars DataFrame with proper types."""
 
         df = load_as_dataframe(valid_json_file)
 
         assert isinstance(df, pl.DataFrame)
+        assert df['data'].dtype == pl.Date
+        assert df['valor'].dtype == pl.Float64
         assert df.item(0, 'valor') == 10.0
+        assert df.item(0, 'data') == datetime.date(2025, 1, 1)
+
+    def test_load_as_dataframe_comma_decimal(self, valid_json_file_with_comma):
+        """Tests loading data with comma decimals."""
+
+        df = load_as_dataframe(valid_json_file_with_comma)
+
+        assert df['valor'].dtype == pl.Float64
+        assert df.item(0, 'valor') == 10.5
+
+    def test_load_as_dataframe_empty_records(self, empty_records_file):
+        """Tests loading empty JSON list."""
+
+        df = load_as_dataframe(empty_records_file)
+        assert df.is_empty()
 
     def test_load_as_csv_string(self, valid_json_file):
         """Tests loading data as a CSV string."""
@@ -181,7 +218,55 @@ class TestIO:
         csv_str = load_as_csv_string(valid_json_file)
 
         assert 'data,valor' in csv_str
-        assert '01/01/2025,10.0' in csv_str
+        assert '2025-01-01,10.0' in csv_str
+
+    def test_apply_frequency(self):
+        """Tests resampling time series to different frequencies."""
+
+        df = pl.DataFrame(
+            {
+                'data': [
+                    datetime.date(2024, 1, 10),
+                    datetime.date(2024, 1, 20),
+                    datetime.date(2024, 2, 15),
+                    datetime.date(2024, 3, 10),
+                ],
+                'valor': [10.0, 20.0, 30.0, 40.0],
+            }
+        )
+
+        # Resample monthly
+        monthly = apply_frequency(df, 'M')
+        assert isinstance(monthly, pl.DataFrame)
+        assert monthly.height == 3
+        assert monthly.filter(pl.col('data') == datetime.date(2024, 1, 1))['valor'][0] == 20.0
+
+        # Resample quarterly
+        quarterly = apply_frequency(df, 'Q')
+        assert quarterly.height == 1
+        assert quarterly['valor'][0] == 40.0
+
+        # Resample annual
+        annual = apply_frequency(df, 'Y')
+        assert annual.height == 1
+        assert annual['valor'][0] == 40.0
+
+    def test_apply_frequency_empty_and_no_data(self):
+        """Tests apply_frequency with empty DataFrame or missing data column."""
+
+        empty_df = pl.DataFrame()
+        assert apply_frequency(empty_df, 'M').is_empty()
+
+        no_val_df = pl.DataFrame({'data': [datetime.date(2024, 1, 1)]})
+        assert apply_frequency(no_val_df, 'M').shape == (1, 1)
+
+    def test_apply_frequency_string_dates(self):
+        """Tests apply_frequency when dates are strings."""
+
+        df = pl.DataFrame({'data': ['01/01/2024', '15/01/2024'], 'valor': [1.0, 2.0]})
+        res = apply_frequency(df, 'M')
+        assert res.height == 1
+        assert res['valor'][0] == 2.0
 
     @pytest.mark.parametrize(
         'fixture_name, expected_exception',
@@ -223,3 +308,27 @@ class TestIO:
 
         with pytest.raises(pl.exceptions.ComputeError):
             load_as_csv_string(file_path)
+
+    def test_load_json_data_api_error_response(self, tmp_path):
+        """Tests that load_json_data raises SGSSeriesNotFoundError when JSON payload is an error."""
+
+        file_path = tmp_path / 'sgs_999999.json'
+        file_path.write_text('{"error": "Série 999999 não encontrada"}', encoding='utf-8')
+
+        with pytest.raises(SGSSeriesNotFoundError, match='999999'):
+            load_json_data(file_path)
+
+    def test_load_as_dataframe_api_error_response(self, tmp_path):
+        """Tests that load_as_dataframe raises SGSSeriesNotFoundError when JSON payload is an error."""
+
+        file_path = tmp_path / 'sgs_888888.json'
+        file_path.write_text('{"erro": "Série 888888 inválida"}', encoding='utf-8')
+
+        with pytest.raises(SGSSeriesNotFoundError, match='888888'):
+            load_as_dataframe(file_path)
+
+        file_path_alt = tmp_path / 'sgs_777777.json'
+        file_path_alt.write_text('{"error": "Série 777777 não encontrada"}', encoding='utf-8')
+
+        with pytest.raises(SGSSeriesNotFoundError, match='777777'):
+            load_as_dataframe(file_path_alt)
