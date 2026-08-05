@@ -17,7 +17,22 @@
 
 """pySGS-Bcb package initialization."""
 
+from .catalog import SGS
+from .exceptions import (
+    SGSConnectionError,
+    SGSError,
+    SGSInvalidDateError,
+    SGSSeriesNotFoundError,
+)
 from .models import SGSCode
 from .series import fetch_series
 
-__all__ = ['SGSCode', 'fetch_series']
+__all__ = [
+    'SGS',
+    'SGSCode',
+    'SGSConnectionError',
+    'SGSError',
+    'SGSInvalidDateError',
+    'SGSSeriesNotFoundError',
+    'fetch_series',
+]
