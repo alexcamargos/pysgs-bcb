@@ -18,6 +18,7 @@
 """SGSCode class and factory function."""
 
 from dataclasses import dataclass
+from enum import Enum, IntEnum
 from functools import singledispatch
 from typing import Dict, Generator, List, Optional, Tuple, TypeAlias, Union
 
@@ -51,9 +52,10 @@ class SGSCode:
 SGSCodeInput: TypeAlias = Union[
     int,
     str,
+    Enum,
     SGSCode,
     Tuple[Union[int, str], Optional[str]],
-    Dict[Union[int, str], Optional[str]],
+    Dict[Union[int, str, Enum], Optional[str]],
     List['SGSCodeInput'],
 ]
 
@@ -83,6 +85,12 @@ def _(data: Union[int, str]) -> Generator[SGSCode, None, None]:
     yield SGSCode(code=data)
 
 
+@sgs_code_factory.register(IntEnum)
+@sgs_code_factory.register(Enum)
+def _(data: Enum) -> Generator[SGSCode, None, None]:
+    yield SGSCode(code=data.value, name=data.name)
+
+
 @sgs_code_factory.register(SGSCode)
 def _(data: SGSCode) -> Generator[SGSCode, None, None]:
     yield data
@@ -94,9 +102,12 @@ def _(data: Tuple[Union[int, str], Optional[str]]) -> Generator[SGSCode, None, N
 
 
 @sgs_code_factory.register(dict)
-def _(data: Dict[Union[int, str], Optional[str]]) -> Generator[SGSCode, None, None]:
+def _(data: Dict[Union[int, str, Enum], Optional[str]]) -> Generator[SGSCode, None, None]:
     for key, value in data.items():
-        yield SGSCode(code=key, name=value)
+        if isinstance(key, Enum):
+            yield SGSCode(code=key.value, name=value or key.name)
+        else:
+            yield SGSCode(code=key, name=value)
 
 
 @sgs_code_factory.register(list)
